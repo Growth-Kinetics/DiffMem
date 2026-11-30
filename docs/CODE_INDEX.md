@@ -9,7 +9,7 @@ src/diffmem/             — Core package (importable as a library or run as a s
   api.py                 — DiffMemory class: public Python API surface, delegates to agents
   repo_manager.py        — Worktree lifecycle (mount/unmount), post-commit hook install,
                            list_active_users()
-  frontmatter.py         — YAML frontmatter parse/merge; v2 home for structured entity metadata
+  frontmatter.py         — YAML frontmatter parse/merge, extract_semantic_index() (frontmatter first, legacy block fallback)
   status.py              — canonicalize_status(): code-owned freeform→enum status normalization
   conformance.py         — check_conformance(): flags frontmatter/folder type mismatches
   writer_agent/          — Synchronous LLM pipeline: identifies entities, stages + commits
@@ -26,7 +26,7 @@ src/diffmem/             — Core package (importable as a library or run as a s
     agent.py             —   ConsolidatorAgent: run_reabsorb(), run_dedupe(), run_redistribute(), run_link()
     _reabsorb.py         —   Deterministic, no-LLM: folds legacy entities/commitments/ → owner `## Open Items`
     _dedupe.py / _redistribute.py / _link.py — the three repair tools
-    _shared.py          —   extract_semantic_index() (prefers frontmatter, falls back to legacy block)
+    _shared.py          —   scan_entities(), rebuild_master_index(), fuzzy find; re-exports extract_semantic_index
     lock.py              —   ConsolidatorLock context manager + LockBusyError
     prompts/             —   Prompt files for consolidator tools (populated in M2–M4)
   storage/               — Pluggable storage + backup backends

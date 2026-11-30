@@ -12,10 +12,10 @@ import math
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 from ..frontmatter import (
-    parse_frontmatter,
+    extract_semantic_index,
     merge_frontmatter,
     strip_legacy_semantic_index as _strip_legacy_block,
 )
@@ -46,42 +46,6 @@ def relative_entity_path(worktree: Path, file_path: Path) -> str:
 
 
 # --- semantic index extraction ------------------------------------------------
-
-
-SEMANTIC_INDEX_HEADER = "## SEMANTIC INDEX"  # legacy trailing-block header
-
-
-def extract_semantic_index(content: str) -> Optional[Dict[str, Any]]:
-    """Return the entity's structured descriptor (the 'semantic index').
-
-    Prefers YAML frontmatter (the v2 location); falls back to the legacy
-    trailing `## SEMANTIC INDEX` JSON block for files not yet migrated.
-    Returns None only when NEITHER is present.
-    """
-    fm, _ = parse_frontmatter(content)
-    if fm is not None:
-        return fm
-    # Legacy trailing-block fallback.
-    if SEMANTIC_INDEX_HEADER not in content:
-        return None
-    after = content.split(SEMANTIC_INDEX_HEADER, 1)[1]
-    json_lines: List[str] = []
-    for line in after.splitlines():
-        s = line.strip()
-        if not s:
-            if json_lines:
-                break
-            continue
-        if s.startswith("##"):
-            break
-        json_lines.append(s)
-    if not json_lines:
-        return None
-    try:
-        return json.loads("".join(json_lines))
-    except json.JSONDecodeError as e:
-        logger.warning("SEMANTIC_INDEX_PARSE_FAIL: err=%s", e)
-        return None
 
 
 def strip_semantic_index(content: str) -> str:

@@ -105,7 +105,7 @@ def test_worker_main_calls_start(worker_env, monkeypatch):
 # ---------------------------------------------------------------------------
 
 def test_attach_write_handler_registers_task(worker_env):
-    """_attach_write_handler calls write_workflow.task(execution_timeout=timedelta(minutes=15), retries=0)."""
+    """_attach_write_handler registers the write task with the queue-safe timeouts."""
     *_, worker_mod = worker_env
 
     write_workflow = MagicMock()
@@ -116,7 +116,9 @@ def test_attach_write_handler_registers_task(worker_env):
     worker_mod._attach_write_handler(write_workflow)
 
     from datetime import timedelta
-    write_workflow.task.assert_called_once_with(execution_timeout=timedelta(minutes=15), retries=0)
+    write_workflow.task.assert_called_once_with(
+        execution_timeout=timedelta(minutes=60), schedule_timeout=timedelta(hours=24), retries=0
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -124,7 +126,7 @@ def test_attach_write_handler_registers_task(worker_env):
 # ---------------------------------------------------------------------------
 
 def test_attach_consolidate_handler_registers_task(worker_env):
-    """_attach_consolidate_handler calls consolidate_workflow.task(execution_timeout=timedelta(minutes=15), retries=0)."""
+    """_attach_consolidate_handler registers the consolidate task with the queue-safe timeouts."""
     *_, worker_mod = worker_env
 
     consolidate_workflow = MagicMock()
@@ -134,7 +136,9 @@ def test_attach_consolidate_handler_registers_task(worker_env):
     worker_mod._attach_consolidate_handler(consolidate_workflow)
 
     from datetime import timedelta
-    consolidate_workflow.task.assert_called_once_with(execution_timeout=timedelta(minutes=15), retries=0)
+    consolidate_workflow.task.assert_called_once_with(
+        execution_timeout=timedelta(minutes=60), schedule_timeout=timedelta(hours=24), retries=0
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -417,3 +421,17 @@ def test_get_memory_caches_instances(worker_env, monkeypatch):
     assert first is second, "Second call should return the cached instance"
     assert memory_call_count["n"] == 1, "DiffMemory should be constructed only once"
     mock_repo_manager_cls.assert_called_once(), "RepoManager should be constructed only once"
+
+
+def test_queued_write_outwaits_the_run_ahead_of_it(worker_env):
+    """Regression (Nov 2026 digest gaps): a write queued behind a running write for the
+    same user must not hit its schedule timeout before the running one can time out."""
+    *_, worker_mod = worker_env
+    assert worker_mod.WRITE_SCHEDULE_TIMEOUT > 2 * worker_mod.TASK_EXECUTION_TIMEOUT
+
+
+def test_one_user_lock_shared_by_write_and_consolidate(worker_env):
+    """A handler thread Hatchet has timed out must not overlap the next run on the same worktree."""
+    *_, worker_mod = worker_env
+    assert worker_mod._user_lock("u1") is worker_mod._user_lock("u1")
+    assert worker_mod._user_lock("u1") is not worker_mod._user_lock("u2")
