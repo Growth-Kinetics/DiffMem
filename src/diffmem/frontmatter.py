@@ -9,8 +9,9 @@
 # CONSTRAINTS: no LLM calls. Pure text/YAML utilities. PyYAML-backed.
 from __future__ import annotations
 
+import json
 import logging
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import yaml
 
@@ -90,3 +91,36 @@ def strip_legacy_semantic_index(content: str) -> str:
 def has_frontmatter(content: str) -> bool:
     fm, _ = parse_frontmatter(content)
     return fm is not None
+
+
+def extract_semantic_index(content: str) -> Optional[Dict[str, Any]]:
+    """Return the entity's structured descriptor (the 'semantic index').
+
+    Prefers YAML frontmatter (the v2 location); falls back to the legacy
+    trailing `## SEMANTIC INDEX` JSON block for files not yet migrated.
+    Returns None only when NEITHER is present.
+    """
+    fm, _ = parse_frontmatter(content)
+    if fm is not None:
+        return fm
+    # Legacy trailing-block fallback.
+    if SEMANTIC_INDEX_HEADER not in content:
+        return None
+    after = content.split(SEMANTIC_INDEX_HEADER, 1)[1]
+    json_lines: List[str] = []
+    for line in after.splitlines():
+        s = line.strip()
+        if not s:
+            if json_lines:
+                break
+            continue
+        if s.startswith("##"):
+            break
+        json_lines.append(s)
+    if not json_lines:
+        return None
+    try:
+        return json.loads("".join(json_lines))
+    except json.JSONDecodeError as e:
+        logger.warning("SEMANTIC_INDEX_PARSE_FAIL: err=%s", e)
+        return None

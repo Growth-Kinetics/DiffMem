@@ -15,6 +15,7 @@ from typing import List, Dict, Any, Optional
 from openai import OpenAI
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from diffmem.frontmatter import extract_semantic_index
 from diffmem.ontology.loader import OntologyProfile, load_ontology
 
 class WriterAgent:
@@ -863,56 +864,31 @@ class WriterAgent:
                 with open(md_file, 'r', encoding='utf-8') as f:
                     content = f.read()
 
-                # Look for SEMANTIC INDEX section
-                if '## SEMANTIC INDEX' in content:
-                    # Extract the JSON from the semantic index
-                    lines = content.split('\n')
-                    in_semantic_index = False
-                    json_lines = []
-
-                    for line in lines:
-                        if line.strip().startswith('## SEMANTIC INDEX'):
-                            in_semantic_index = True
-                            continue
-                        elif in_semantic_index and line.strip().startswith('##'):
-                            break
-                        elif in_semantic_index and line.strip():
-                            json_lines.append(line.strip())
-
-                    if json_lines:
-                        # Parse the JSON and add git stats
-                        try:
-                            semantic_data = json.loads(''.join(json_lines))
-                            if len(semantic_data) < 2:
-                                self.logger.warning(f"Not enough semantic data found in {md_file}")
-                                self._build_entity_indexes([md_file])
-
-                            # Override file path with computed canonical path
-                            # This ensures consistency even if the embedded index has wrong paths
-                            canonical_path = self._get_relative_entity_path(md_file)
-                            llm_path = semantic_data.get('file', '')
-
-                            if llm_path != canonical_path:
-                                self.logger.debug(f"PATH_MISMATCH: {md_file.name} index has '{llm_path}', correcting to '{canonical_path}'")
-
-                            semantic_data['file'] = canonical_path
-
-                            git_stats = self._get_file_git_stats(md_file)
-
-                            # Add git metadata
-                            semantic_data['last_update'] = git_stats['last_update']
-                            semantic_data['number_of_edits'] = git_stats['number_of_edits']
-                            semantic_data['memory_strength'] = self._calculate_memory_strength(
-                                git_stats['number_of_edits'],
-                                git_stats['last_update']
-                            )
-
-                            index_entries.append(semantic_data)
-                        except json.JSONDecodeError as e:
-                            self.logger.warning(f"Could not parse semantic index in {md_file}: {e}")
-                else:
-                    self.logger.warning(f"No semantic index found in {md_file}")
+                semantic_data = extract_semantic_index(content)
+                if semantic_data is None or len(semantic_data) < 2:
+                    # WHY: v2 keeps the descriptor in frontmatter; re-index only files that have none, or the writer pays one LLM call per entity on every session.
+                    self.logger.warning(f"ENTITY_NO_INDEX: path={md_file} action=build")
                     self._build_entity_indexes([md_file])
+                    with open(md_file, 'r', encoding='utf-8') as f:
+                        semantic_data = extract_semantic_index(f.read())
+                    if semantic_data is None:
+                        continue
+
+                # WHY: index.md entries are read back with ast.literal_eval; YAML dates must become plain strings.
+                semantic_data = json.loads(json.dumps(semantic_data, default=str))
+                canonical_path = self._get_relative_entity_path(md_file)
+                if semantic_data.get('file', canonical_path) != canonical_path:
+                    self.logger.debug(f"PATH_MISMATCH: {md_file.name} index has '{semantic_data.get('file')}', correcting to '{canonical_path}'")
+                semantic_data['file'] = canonical_path
+
+                git_stats = self._get_file_git_stats(md_file)
+                semantic_data['last_update'] = git_stats['last_update']
+                semantic_data['number_of_edits'] = git_stats['number_of_edits']
+                semantic_data['memory_strength'] = self._calculate_memory_strength(
+                    git_stats['number_of_edits'],
+                    git_stats['last_update']
+                )
+                index_entries.append(semantic_data)
             except Exception as e:
                 self.logger.warning(f"Could not process {md_file} for master index: {e}")
 
