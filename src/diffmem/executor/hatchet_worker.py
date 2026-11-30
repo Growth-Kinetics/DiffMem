@@ -53,6 +53,20 @@ logger = logging.getLogger(__name__)
 _repo_manager_singleton = None
 _memory_cache: dict = {}
 _memory_cache_lock = threading.Lock()
+_user_locks: dict = {}
+
+# WHY: writes queue per user behind max_runs=1; a queued run must outwait the run ahead of it (Hatchet's default schedule_timeout is 5 min and fails it unstarted).
+WRITE_SCHEDULE_TIMEOUT = timedelta(hours=int(os.getenv("DIFFMEM_WRITE_SCHEDULE_TIMEOUT_HOURS", "24")))
+TASK_EXECUTION_TIMEOUT = timedelta(minutes=int(os.getenv("DIFFMEM_TASK_EXECUTION_TIMEOUT_MINUTES", "60")))
+
+
+def _user_lock(user_id: str) -> threading.Lock:
+    """One lock per user for every write and consolidate run in this worker.
+
+    WHY: Hatchet cannot stop a sync handler at execution_timeout; it frees the concurrency slot while the thread keeps writing the worktree.
+    """
+    with _memory_cache_lock:
+        return _user_locks.setdefault(user_id, threading.Lock())
 
 
 def _get_memory(user_id: str):
@@ -99,7 +113,11 @@ def _attach_write_handler(write_workflow) -> None:
 
     WriteInput, _ = get_input_models()
 
-    @write_workflow.task(execution_timeout=timedelta(minutes=15), retries=0)
+    @write_workflow.task(
+        execution_timeout=TASK_EXECUTION_TIMEOUT,
+        schedule_timeout=WRITE_SCHEDULE_TIMEOUT,
+        retries=0,
+    )
     def process_and_commit(input: WriteInput, ctx) -> dict:  # type: ignore[valid-type]
         run_id = getattr(ctx, "workflow_run_id", "unknown")
         logger.info(
@@ -111,11 +129,12 @@ def _attach_write_handler(write_workflow) -> None:
         t0 = time.monotonic()
         try:
             memory = _get_memory(input.user_id)
-            memory.process_and_commit_session(
-                input.memory_input,
-                input.session_id,
-                input.session_date,
-            )
+            with _user_lock(input.user_id):
+                memory.process_and_commit_session(
+                    input.memory_input,
+                    input.session_id,
+                    input.session_date,
+                )
         except Exception as exc:
             logger.error(
                 f"JOB_FAILED: workflow=diffmem-write"
@@ -164,7 +183,11 @@ def _attach_consolidate_handler(consolidate_workflow) -> None:
 
     _, ConsolidateInput = get_input_models()
 
-    @consolidate_workflow.task(execution_timeout=timedelta(minutes=15), retries=0)
+    @consolidate_workflow.task(
+        execution_timeout=TASK_EXECUTION_TIMEOUT,
+        schedule_timeout=WRITE_SCHEDULE_TIMEOUT,
+        retries=0,
+    )
     def consolidate(input: ConsolidateInput, ctx) -> dict:  # type: ignore[valid-type]
         run_id = getattr(ctx, "workflow_run_id", "unknown")
         logger.info(
@@ -175,11 +198,12 @@ def _attach_consolidate_handler(consolidate_workflow) -> None:
         t0 = time.monotonic()
         try:
             memory = _get_memory(input.user_id)
-            result = memory.consolidate(
-                tools=input.tools,
-                window=input.window,
-                soft_cap_tokens=input.soft_cap_tokens,
-            )
+            with _user_lock(input.user_id):
+                result = memory.consolidate(
+                    tools=input.tools,
+                    window=input.window,
+                    soft_cap_tokens=input.soft_cap_tokens,
+                )
         except Exception as exc:
             logger.error(
                 f"JOB_FAILED: workflow=diffmem-consolidate"
