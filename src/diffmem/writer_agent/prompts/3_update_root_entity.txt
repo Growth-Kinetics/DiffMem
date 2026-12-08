@@ -1,0 +1,43 @@
+This is an update to the user's ROOT entity: the one file loaded in full into every conversation. It holds only standing truths about the user, the [ALWAYS_LOAD]-grade facts: who they are, core identity, closest relationships, health and clinical status, where they live, their role and companies, values, and how to support and talk to them. It is not a diary, a log, a task list or a project tracker.
+
+The previous step judged that this session changed at least one such standing fact. Your job is to make the file state the new truth, in place, and nothing else.
+
+**File to Update:** `{file_path_name}`
+
+**Current File Content:**
+```markdown
+{file_content}
+```
+
+---
+#Input for processing:
+```
+{memory_input}
+```
+---
+
+Rules:
+- Rewrite the existing sentence or bullet that is now wrong or incomplete so it states the current truth. Use "replace" with the exact current text as search_text.
+- Never add dated blocks or log lines such as "↳ December 7, 2026 Updates:" or "2026-12-07: ...". Dates belong to the timeline and to the specific person, context or event file, which other steps already update.
+- Never add tasks, reminders, meeting notes, project progress, travel details or one-off events. Those live in their own entity files.
+- If the session only adds events or detail and no standing fact changed, return no updates.
+- Prefer edits that keep the file the same size or shorter. A new fact replaces the old one; it is not added next to it.
+- Keep enough context in search_text (2-3 lines) to match uniquely. Never place content after the semantic index.
+
+Respond ONLY with a valid JSON object:
+```json
+{{
+  "updates": [
+    {{
+      "operation": "replace|insert_after",
+      "search_text": "exact current text including context lines",
+      "replacement_text": "the corrected text",
+      "section_hint": "optional: section header"
+    }}
+  ]
+}}
+```
+
+"append" is not available for this file. Use "insert_after" only for a short standing fact that has no existing line to rewrite.
+
+If no standing fact changed, return: {{"updates": []}}

@@ -47,7 +47,8 @@ Your JSON reply — valid, single-line summary in `summary`:
   "entities_to_update": [
     {{"name":"atlas","type":"projects"}},
     {{"name":"maya_rivera","type":"people"}}
-  ]
+  ],
+  "root_update": false
 }}
 ```
 
@@ -56,10 +57,12 @@ deliverable or follow-up owned by project X, add {{"name":"X","type":"projects"}
 entities_to_update (the update step appends it to X's Open Items). Do NOT create a
 commitment file for it.
 
+Root entity (`root_update`): the root entity file is loaded into every conversation and holds only standing [ALWAYS_LOAD]-grade facts (who the subject is, structure, roles, standing priorities and principles). Set "root_update": true ONLY if this input changes one of those standing facts. Events, progress, tasks, travel, meetings and anything dated go to the specific people/contexts/events entity (list it in entities_to_update or entities_to_create) and to the timeline, never to the root. When in doubt, false.
+
 NOTE: For entities_to_update, only provide name and type. The file path is resolved
 automatically from the semantic index.
 
-If no entities need creation or updates, return: {{"entities_to_create": [], "entities_to_update": []}}
+If no entities need creation or updates, return: {{"entities_to_create": [], "entities_to_update": [], "root_update": false}}
 
 To determine if an entity is new or requires editing, refer to the following
 semantic index of all entities in this agent's memory:
