@@ -24,12 +24,15 @@ Your JSON reply — valid, single-line summary in `summary`:
   ],
   "entities_to_update": [
     {{"name":"Benjamin Powell","type":"people"}}
-  ]
+  ],
+  "root_update": false
 }}
+
+Root entity (`root_update`): the user's root file is loaded into every conversation and holds only standing [ALWAYS_LOAD]-grade facts (identity, closest relationships, health status, home, role, values, how to support them). Set "root_update": true ONLY if this input changes one of those standing facts. Events, progress, tasks, travel, meetings and anything dated go to the specific people/contexts/events entity (list it in entities_to_update or entities_to_create) and to the timeline, never to the root. When in doubt, false.
 
 NOTE: For entities_to_update, only provide name and type. The file path will be automatically resolved from the semantic index.
 
-If no entities need creation or updates, return empty lists: {{"entities_to_create": [], "entities_to_update": []}}
+If no entities need creation or updates, return empty lists: {{"entities_to_create": [], "entities_to_update": [], "root_update": false}}
 
 To determine if an entity is new or required editing, please refer to the folowing semantic index of all entities in this user's memory:
 ---
