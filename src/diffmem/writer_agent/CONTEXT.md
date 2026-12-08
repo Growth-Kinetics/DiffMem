@@ -50,6 +50,10 @@ ontology-agnostic at runtime.
   `self.memories_path` is kept for backwards compatibility but must not be used for scanning.
 - Prompt loading always goes through `self.ontology.resolve_prompt(name)` — never open
   `self.prompts_path / ...` directly.
+- The root entity (`<user_id>.md`) is edited only when step 1 returns `root_update: true`, with
+  `3_update_root_entity`, and every edit passes `root_guard.screen_root_updates`: no append, no new
+  dated log line, no growth past `DIFFMEM_ROOT_MAX_CHARS` (default 120000). Refused text goes to
+  `timeline/YYYY-MM.md` as a "root overflow" block (`ROOT_UPDATE_REFUSED`, `ROOT_OVERFLOW_ROUTED`).
 - All LLM calls are synchronous; the caller (`server.py`, executor) is responsible for
   running the agent in a thread pool off the uvicorn event loop.
 
