@@ -16,7 +16,8 @@ Entrypoints:
 
 Required env vars (same as the API process):
   HATCHET_CLIENT_TOKEN  — Hatchet auth token (required)
-  OPENROUTER_API_KEY    — LLM API key (required)
+  OPENROUTER_API_KEY    — LLM API key (required; AIMLAPI_API_KEY etc. with LLM_PROVIDER)
+  LLM_PROVIDER          — openrouter (default) | cerebras | aimlapi
   DEFAULT_MODEL         — model name (required unless set in DiffMemory init)
   STORAGE_PATH          — base path for user worktrees (read by RepoManager)
   WORKTREE_ROOT         — worktree root override (optional, read by RepoManager)
@@ -78,6 +79,7 @@ def _get_memory(user_id: str):
     """
     from ..api import DiffMemory
     from ..repo_manager import RepoManager
+    from ..llm_provider import provider_api_key_env
 
     global _repo_manager_singleton
     if _repo_manager_singleton is None:
@@ -89,7 +91,7 @@ def _get_memory(user_id: str):
             _memory_cache[user_id] = DiffMemory(
                 str(path),
                 user_id,
-                os.environ["OPENROUTER_API_KEY"],
+                os.environ[provider_api_key_env()],
                 os.getenv("DEFAULT_MODEL"),
             )
         return _memory_cache[user_id]

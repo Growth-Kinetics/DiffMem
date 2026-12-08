@@ -2,7 +2,7 @@
 Multi-turn retrieval agent that explores a git-based memory repository
 via a single run(command="...") tool and outputs a structured retrieval plan.
 
-Uses OpenAI-compatible API (works with OpenRouter, Cerebras, etc).
+Uses OpenAI-compatible API (works with OpenRouter, Cerebras, AI/ML API, etc).
 """
 
 import json
@@ -17,6 +17,7 @@ from openai import OpenAI
 
 from .command_router import run as execute_command
 from diffmem.ontology.loader import OntologyProfile, load_ontology
+from diffmem.llm_provider import DEFAULT_PROVIDER, PROVIDERS
 
 logger = logging.getLogger(__name__)
 
@@ -34,20 +35,13 @@ class LLMConfig:
 
     @classmethod
     def from_env(cls) -> "LLMConfig":
-        provider = os.getenv("RETRIEVAL_AGENT_PROVIDER", "openrouter")
+        provider = (
+            os.getenv("RETRIEVAL_AGENT_PROVIDER")
+            or os.getenv("LLM_PROVIDER")
+            or DEFAULT_PROVIDER
+        )
 
-        defaults = {
-            "openrouter": {
-                "base_url": "https://openrouter.ai/api/v1",
-                "api_key_env": "OPENROUTER_API_KEY",
-            },
-            "cerebras": {
-                "base_url": "https://api.cerebras.ai/v1",
-                "api_key_env": "CEREBRAS_API_KEY",
-            },
-        }
-
-        cfg = defaults.get(provider, defaults["openrouter"])
+        cfg = PROVIDERS.get(provider, PROVIDERS[DEFAULT_PROVIDER])
         model = (
             os.getenv("RETRIEVAL_MODEL")
             or os.getenv("RETRIEVAL_AGENT_MODEL")
