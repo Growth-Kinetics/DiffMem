@@ -79,3 +79,15 @@ def test_entity_without_descriptor_is_indexed_once_and_listed(tmp_path, monkeypa
     agent._rebuild_master_index()
 
     assert set(_index_entries(tmp_path)) == {"Cy"}
+
+
+NUMERIC_CUE = "---\nname: Dee\ntype: concept\nhard_cues:\n- Support Calibration\n- Updates\n- 2026\n---\n\n# Dee\nbody\n"
+
+
+def test_numeric_yaml_cue_does_not_crash_index_rebuild(tmp_path, monkeypatch):
+    agent = _writer(tmp_path, {"dee": NUMERIC_CUE})
+    monkeypatch.setattr(agent, "_build_entity_indexes", lambda paths: None)
+
+    agent._rebuild_master_index()
+
+    assert _index_entries(tmp_path)["Dee"]["hard_cues"] == ["Support Calibration", "Updates", "2026"]

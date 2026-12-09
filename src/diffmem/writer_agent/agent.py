@@ -917,7 +917,6 @@ Total entities: {len(index_entries)}
             strength = entry.get('strength', 'Low')
             memory_strength = entry.get('memory_strength', 0)
             file_path = entry.get('file', 'unknown')
-            hard_cues = ', '.join(entry.get('hard_cues', [])[:3])  # First 3 cues
 
             master_index_content += f"""### {name} ({entity_type})
 - **File**: `{file_path}`
