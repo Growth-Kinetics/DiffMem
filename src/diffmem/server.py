@@ -26,7 +26,11 @@ logger = logging.getLogger(__name__)
 _port = os.getenv("PORT", "8000")
 API_URL = os.getenv("API_URL", f"http://localhost:{_port}")
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
+# LLM provider preset (LLM_PROVIDER, default openrouter); the key is read
+# from that preset's env var, e.g. OPENROUTER_API_KEY or AIMLAPI_API_KEY.
+from .llm_provider import provider_api_key, provider_api_key_env
+LLM_API_KEY_ENV = provider_api_key_env()
+LLM_API_KEY = provider_api_key()
 DEFAULT_MODEL = os.getenv("DEFAULT_MODEL")
 
 # Authentication is OFF by default: the intended deployment is behind a
@@ -141,7 +145,7 @@ def get_memory_instance(user_id: str, allow_unboarded: bool = False) -> DiffMemo
             memory_instances[user_id] = DiffMemory(
                 user_repo_path,
                 user_id,
-                OPENROUTER_API_KEY,
+                LLM_API_KEY,
                 DEFAULT_MODEL,
                 auto_onboard=allow_unboarded,
                 ontology=getattr(app.state, "ontology", None),
@@ -219,8 +223,8 @@ async def lifespan(app: FastAPI):
 
     if not DEFAULT_MODEL:
         raise RuntimeError("DEFAULT_MODEL env var is required. Set it to an OpenRouter model slug.")
-    if not OPENROUTER_API_KEY:
-        raise RuntimeError("OPENROUTER_API_KEY env var is required.")
+    if not LLM_API_KEY:
+        raise RuntimeError(f"{LLM_API_KEY_ENV} env var is required.")
 
     repo_manager = RepoManager()
     app.state.executor = build_executor(_writer_pool)
@@ -352,7 +356,7 @@ async def onboard_user(user_id: str, request: OnboardUserRequest, authenticated:
         user_repo_path = repo_manager.get_user_worktree(user_id)
         result = onboard_new_user(
             user_repo_path, user_id, request.user_info,
-            OPENROUTER_API_KEY, DEFAULT_MODEL, request.session_id,
+            LLM_API_KEY, DEFAULT_MODEL, request.session_id,
             template=request.template,
             ontology=getattr(app.state, "ontology", None),
         )

@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from diffmem.frontmatter import extract_semantic_index
 from diffmem.ontology.loader import OntologyProfile, load_ontology
+from diffmem.llm_provider import provider_base_url
 from .root_guard import apply_update, overflow_block, root_max_chars, screen_root_updates
 
 class WriterAgent:
@@ -48,7 +49,7 @@ class WriterAgent:
             self.repo = None
 
         self.client = OpenAI(
-            base_url="https://openrouter.ai/api/v1",
+            base_url=provider_base_url(),
             api_key=openrouter_api_key,
         )
 

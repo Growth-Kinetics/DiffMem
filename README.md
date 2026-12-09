@@ -123,11 +123,13 @@ context = memory.get_context([{"role": "user", "content": "Tell me about mom"}])
 
 ### Configuration
 
-Everything is configured via environment variables. Only `OPENROUTER_API_KEY` is required; see `.env.example` for the full list with defaults.
+Everything is configured via environment variables. Only the key of your LLM provider is required (`OPENROUTER_API_KEY` by default); see `.env.example` for the full list with defaults.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `OPENROUTER_API_KEY` | *(required)* | Your OpenRouter key |
+| `LLM_PROVIDER` | `openrouter` | OpenAI-compatible provider for all agents: `openrouter`, `cerebras` (`CEREBRAS_API_KEY`) or `aimlapi` ([AI/ML API](https://aimlapi.com), `AIMLAPI_API_KEY`) |
+| `AIMLAPI_API_KEY` | *(unset)* | Your AI/ML API key from [aimlapi.com/app/keys](https://aimlapi.com/app/keys), required when `LLM_PROVIDER=aimlapi` |
 | `DEFAULT_MODEL` | *(required)* | Shared LLM for writer, onboarding, and retrieval agents |
 | `RETRIEVAL_MODEL` | *(unset)* | Optional retrieval-only model override; uses `DEFAULT_MODEL` when unset |
 | `REQUIRE_AUTH` | `false` | Enable bearer-token auth (set true for public deployments) |

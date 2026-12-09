@@ -8,6 +8,7 @@ from .writer_agent.agent import WriterAgent
 from .writer_agent.onboarding_agent import OnboardingAgent
 from .retrieval_agent.baseline import load_baseline, load_always_load_for_entities, load_user_entity, load_recent_timeline
 from .retrieval_agent.agent import run_retrieval_agent, LLMConfig
+from .llm_provider import provider_api_key, provider_api_key_env
 from .retrieval_agent.resolver import resolve_pointers
 from .consolidator_agent.agent import ConsolidatorAgent
 from .ontology.loader import OntologyProfile, load_ontology
@@ -501,9 +502,9 @@ def create_memory_interface(repo_path: str, user_id: str,
                           auto_onboard: bool = False) -> DiffMemory:
     """Convenience function to create a DiffMemory interface."""
     if openrouter_api_key is None:
-        openrouter_api_key = os.getenv("OPENROUTER_API_KEY")
+        openrouter_api_key = provider_api_key()
         if not openrouter_api_key:
-            raise ValueError("OpenRouter API key must be provided or set in OPENROUTER_API_KEY env var")
+            raise ValueError(f"LLM API key must be provided or set in {provider_api_key_env()} env var")
     return DiffMemory(repo_path, user_id, openrouter_api_key, model, auto_onboard)
 
 
@@ -515,9 +516,9 @@ def onboard_new_user(repo_path: str, user_id: str, user_info: str,
                     ontology: Optional[OntologyProfile] = None) -> Dict[str, Any]:
     """Onboard a completely new user to the memory system."""
     if openrouter_api_key is None:
-        openrouter_api_key = os.getenv("OPENROUTER_API_KEY")
+        openrouter_api_key = provider_api_key()
         if not openrouter_api_key:
-            raise ValueError("OpenRouter API key must be provided or set in OPENROUTER_API_KEY env var")
+            raise ValueError(f"LLM API key must be provided or set in {provider_api_key_env()} env var")
     memory = DiffMemory(repo_path, user_id, openrouter_api_key, model, auto_onboard=True,
                         ontology=ontology)
     return memory.onboard_user(user_info, session_id, template=template)

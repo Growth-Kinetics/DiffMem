@@ -20,6 +20,8 @@ services:
     environment:
       # --- Required (set in Coolify env tab; validated at runtime) ---
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}   # openrouter | cerebras | aimlapi
+      AIMLAPI_API_KEY: ${AIMLAPI_API_KEY:-}
       DEFAULT_MODEL: ${DEFAULT_MODEL:-}          # e.g. anthropic/claude-3.5-sonnet
       RETRIEVAL_MODEL: ${RETRIEVAL_MODEL:-}
       PORT: ${PORT:-8000}
@@ -64,6 +66,8 @@ services:
     environment:
       # --- Required (same values as the API service) ---
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openrouter}   # openrouter | cerebras | aimlapi
+      AIMLAPI_API_KEY: ${AIMLAPI_API_KEY:-}
       DEFAULT_MODEL: ${DEFAULT_MODEL:-}
       RETRIEVAL_MODEL: ${RETRIEVAL_MODEL:-}
 

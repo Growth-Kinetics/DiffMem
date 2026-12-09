@@ -18,6 +18,7 @@ from openai import OpenAI
 from . import _dedupe, _link, _reabsorb, _redistribute
 from .lock import ConsolidatorLock
 from diffmem.ontology.loader import OntologyProfile, load_ontology
+from diffmem.llm_provider import provider_base_url
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ class ConsolidatorAgent:
             raise FileNotFoundError(f"Worktree not found: {self.repo_path}")
 
         self.client = OpenAI(
-            base_url="https://openrouter.ai/api/v1",
+            base_url=provider_base_url(),
             api_key=openrouter_api_key,
         )
         self._llm_call_override = llm_call
