@@ -25,6 +25,7 @@ services:
       DEFAULT_MODEL: ${DEFAULT_MODEL:-}          # e.g. anthropic/claude-3.5-sonnet
       RETRIEVAL_MODEL: ${RETRIEVAL_MODEL:-}
       PORT: ${PORT:-8000}
+      API_URL: http://diffmem-api:${PORT:-8000}  # WHY: the post-commit hook also fires in diffmem-worker, where localhost is not the API
 
       # Executor -- forced hatchet for this compose; inline-mode is docker-compose.yml
       EXECUTOR: hatchet

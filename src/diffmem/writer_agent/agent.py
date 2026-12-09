@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from diffmem.frontmatter import extract_semantic_index
 from diffmem.ontology.loader import OntologyProfile, load_ontology
 from diffmem.llm_provider import provider_base_url
+from .root_guard import apply_update, overflow_block, root_max_chars, screen_root_updates
 
 class WriterAgent:
     """Orchestrates the process of updating memory files based on a session."""
@@ -321,41 +322,32 @@ class WriterAgent:
                     'modified_content': None
                 }
 
-            # Apply updates using search and replace
+            if file_path == self.user_file:
+                screen = screen_root_updates(original_content, updates, root_max_chars())
+                for item in screen.refused:
+                    self.logger.warning(
+                        f"ROOT_UPDATE_REFUSED: reason={item['reason']} op={item['update'].get('operation')} "
+                        f"chars={len(item['update'].get('replacement_text', ''))} root_chars={len(original_content)}"
+                    )
+                return {
+                    'success': True,
+                    'file_path': file_path,
+                    'error': None,
+                    'updates_applied': screen.applied,
+                    'total_updates': len(updates),
+                    'modified_content': screen.content if screen.changed else None,
+                    'refused': screen.refused,
+                }
+
             modified_content = original_content
             successful_updates = 0
-
             for update in updates:
-                operation = update.get('operation', 'replace')
-                search_text = update.get('search_text', '')
-                replacement_text = update.get('replacement_text', '')
-
-                if operation == 'replace':
-                    if search_text in modified_content:
-                        # Replace only the first occurrence to maintain precision
-                        modified_content = modified_content.replace(search_text, replacement_text, 1)
-                        successful_updates += 1
-                    else:
-                        self.logger.warning(f"Could not find text to replace in {file_path.name}: {search_text[:50]}...")
-
-                elif operation == 'insert_after':
-                    if search_text in modified_content:
-                        # Insert the new text after the search text
-                        insert_position = modified_content.find(search_text) + len(search_text)
-                        # Ensure we add a newline if not present
-                        separator = '\n' if not search_text.endswith('\n') else ''
-                        modified_content = (modified_content[:insert_position] +
-                                          separator + replacement_text +
-                                          modified_content[insert_position:])
-                        successful_updates += 1
-                    else:
-                        self.logger.warning(f"Could not find insertion point in {file_path.name}: {search_text[:50]}...")
-
-                elif operation == 'append':
-                    # Append to the end of the file
-                    separator = '\n' if not modified_content.endswith('\n') else ''
-                    modified_content = modified_content + separator + replacement_text
-                    successful_updates += 1
+                candidate = apply_update(modified_content, update)
+                if candidate is None:
+                    self.logger.warning(f"Could not find anchor in {file_path.name}: {update.get('search_text', '')[:50]}...")
+                    continue
+                modified_content = candidate
+                successful_updates += 1
 
             return {
                 'success': True,
@@ -481,19 +473,22 @@ class WriterAgent:
         self.logger.warning(f"ENTITY_NOT_FOUND: Could not locate file for entity '{entity_name}' (type: {entity_type})")
         return None
 
-    def _update_existing_entities(self, memory_input: str, entities_to_update: List[Dict]):
-        """STEP 2: Updates only the identified existing entity files in parallel."""
-        if not entities_to_update:
+    def _update_existing_entities(self, memory_input: str, entities_to_update: List[Dict], root_update: bool = False) -> List[Dict]:
+        """STEP 2: Updates the identified entity files in parallel; the root only when root_update is set.
+
+        Returns the root edits the guard refused, for routing to the timeline.
+        """
+        if not entities_to_update and not root_update:
             self.logger.info("No entities to update.")
-            return
+            return []
 
         self.logger.info(f"Updating entities for {len(entities_to_update)} existing entities in parallel...")
 
         prompt_template = self._load_prompt("3_update_entity_file")
+        root_template = self._load_prompt("3_update_root_entity")
         system_prompt = self._load_prompt("0_system")
 
-        # Build list of files to update - resolve paths from entity names
-        files_to_update = [self.user_file]
+        files_to_update = [self.user_file] if root_update else []
 
         for entity in entities_to_update:
             entity_name = entity.get('name', '')
@@ -506,7 +501,9 @@ class WriterAgent:
             # Resolve file path deterministically from filesystem
             file_path = self._resolve_entity_file_path(entity_name, entity_type)
 
-            if file_path:
+            if file_path == self.user_file and not root_update:
+                self.logger.info(f"ROOT_UPDATE_SKIPPED: entity={entity_name} reason=no_always_load_change")
+            elif file_path:
                 files_to_update.append(file_path)
                 self.logger.debug(f"Resolved entity '{entity_name}' to {file_path}")
             else:
@@ -515,7 +512,7 @@ class WriterAgent:
         unique_files = list(set(files_to_update))  # Remove duplicates
         if not unique_files:
             self.logger.info("No files to update.")
-            return
+            return []
 
         # Process files in parallel
         max_workers = min(len(unique_files), self.max_concurrent_llm_calls)  # Limit concurrent LLM calls for updates
@@ -529,7 +526,7 @@ class WriterAgent:
                     file_path,
                     memory_input,
                     system_prompt,
-                    prompt_template
+                    root_template if file_path == self.user_file else prompt_template
                 ): file_path for file_path in unique_files
             }
 
@@ -565,6 +562,7 @@ class WriterAgent:
                 self.logger.error(f"Failed to update {result['file_path']}: {result['error']}")
 
         self.logger.info(f"Successfully updated {total_files_updated} files with {total_updates_applied} total updates in parallel")
+        return [item for result in results for item in result.get('refused', [])]
 
     def _create_timeline_entry(self, session_id: str, session_date: str, memory_input: str):
         """STEP 3: Diffs staged changes and creates a timeline entry."""
@@ -584,22 +582,30 @@ class WriterAgent:
 
         timeline_entry = self._call_llm(system_prompt, prompt, is_json=False)
 
-        # Create timeline directory if it doesn't exist
-        timeline_dir = self.user_path / 'timeline'
-        timeline_dir.mkdir(parents=True, exist_ok=True)
-
-        # Parse session_date to get the year-month for filename
-        try:
-            session_datetime = datetime.strptime(session_date, '%Y-%m-%d')
-            timeline_filename = timeline_dir / f"{session_datetime.strftime('%Y-%m')}.md"
-        except ValueError:
-            # Fallback to current date if session_date is invalid
-            self.logger.warning(f"Invalid session_date format: {session_date}, using current date")
-            timeline_filename = timeline_dir / f"{datetime.now().strftime('%Y-%m')}.md"
-
+        timeline_filename = self._timeline_file(session_date)
         with open(timeline_filename, 'a', encoding='utf-8') as f:
             f.write("\n" + timeline_entry)
         self.logger.info(f"TIMELINE_UPDATED: Appended entry to {timeline_filename}")
+
+    def _timeline_file(self, session_date: str) -> Path:
+        timeline_dir = self.user_path / 'timeline'
+        timeline_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            month = datetime.strptime(session_date, '%Y-%m-%d').strftime('%Y-%m')
+        except ValueError:
+            self.logger.warning(f"Invalid session_date format: {session_date}, using current date")
+            month = datetime.now().strftime('%Y-%m')
+        return timeline_dir / f"{month}.md"
+
+    def _route_root_overflow(self, session_id: str, session_date: str, refused: List[Dict]) -> None:
+        """Refused root content goes to the month's timeline so nothing the session said is lost."""
+        routable = [item for item in refused if item['reason'] != 'anchor_missing']
+        if not routable:
+            return
+        timeline_filename = self._timeline_file(session_date)
+        with open(timeline_filename, 'a', encoding='utf-8') as f:
+            f.write("\n" + overflow_block(session_id, session_date, routable))
+        self.logger.info(f"ROOT_OVERFLOW_ROUTED: file={timeline_filename.name} count={len(routable)}")
 
     def _get_modified_files(self) -> List[Path]:
         """Gets list of markdown files that have been modified/created in this session."""
@@ -912,7 +918,6 @@ Total entities: {len(index_entries)}
             strength = entry.get('strength', 'Low')
             memory_strength = entry.get('memory_strength', 0)
             file_path = entry.get('file', 'unknown')
-            hard_cues = ', '.join(entry.get('hard_cues', [])[:3])  # First 3 cues
 
             master_index_content += f"""### {name} ({entity_type})
 - **File**: `{file_path}`
@@ -1204,15 +1209,18 @@ Total entities: {len(index_entries)}
         entity_analysis = self._identify_relevant_entities(memory_input)
         entities_to_create = entity_analysis.get('entities_to_create', [])
         entities_to_update = entity_analysis.get('entities_to_update', [])
+        root_update = entity_analysis.get('root_update') is True
+        self.logger.info(f"ROOT_UPDATE_DECISION: root_update={root_update}")
 
         # Step 2: Create new entities
         self._create_new_entities(memory_input, entities_to_create)
 
-        # Step 3: Update existing entities (only the ones identified)
-        self._update_existing_entities(memory_input, entities_to_update)
+        # Step 3: Update existing entities; the root only on an [ALWAYS_LOAD]-grade change
+        refused_root = self._update_existing_entities(memory_input, entities_to_update, root_update=root_update)
 
-        # Step 4: Create timeline entry
+        # Step 4: Create timeline entry, then keep any refused root content in the same month file
         self._create_timeline_entry(session_id, session_date, memory_input)
+        self._route_root_overflow(session_id, session_date, refused_root)
 
         # Step 5: Build entity indexes for modified files in parallel
         modified_files = self._get_modified_files()

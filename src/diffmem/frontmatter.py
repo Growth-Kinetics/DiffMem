@@ -19,6 +19,15 @@ logger = logging.getLogger(__name__)
 
 FRONTMATTER_DELIM = "---"
 SEMANTIC_INDEX_HEADER = "## SEMANTIC INDEX"
+TEXT_LIST_KEYS = ("aliases", "hard_cues", "soft_cues", "emotional_cues")
+
+
+def _text_lists(si: Dict[str, Any]) -> Dict[str, Any]:
+    # WHY: YAML reads a bare `- 2026` cue as int; callers join cues as text (writer crash, session afb8ef12, Dec 2026).
+    for key in TEXT_LIST_KEYS:
+        if isinstance(si.get(key), list):
+            si[key] = [x if isinstance(x, str) else str(x) for x in si[key] if x is not None]
+    return si
 
 
 def parse_frontmatter(content: str) -> Tuple[Optional[Dict[str, Any]], str]:
@@ -102,7 +111,7 @@ def extract_semantic_index(content: str) -> Optional[Dict[str, Any]]:
     """
     fm, _ = parse_frontmatter(content)
     if fm is not None:
-        return fm
+        return _text_lists(fm)
     # Legacy trailing-block fallback.
     if SEMANTIC_INDEX_HEADER not in content:
         return None
@@ -120,7 +129,8 @@ def extract_semantic_index(content: str) -> Optional[Dict[str, Any]]:
     if not json_lines:
         return None
     try:
-        return json.loads("".join(json_lines))
+        si = json.loads("".join(json_lines))
+        return _text_lists(si) if isinstance(si, dict) else si
     except json.JSONDecodeError as e:
         logger.warning("SEMANTIC_INDEX_PARSE_FAIL: err=%s", e)
         return None
